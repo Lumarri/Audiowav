@@ -3,6 +3,7 @@
 #include <array>
 #include <cmath>
 #include <iostream>
+#include <xmmintrin.h>
 
 namespace {
 constexpr double pi = 3.14159265358979323846;
@@ -51,5 +52,11 @@ int main() {
   audiowav::DesktopDsp balance; balance.Configure(settings);
   for (int n = 0; n < 100; ++n) { block.fill(.01f); balance.Process(block.data(), 480); }
   check(std::abs(block[1]) < .00001f && std::abs(block[0] - .01f) < .00001f, "Balance can isolate the left channel");
+  const unsigned int saved_csr = _mm_getcsr();
+  _mm_setcsr(saved_csr & ~0x8040u);
+  const unsigned int caller_csr = _mm_getcsr();
+  balance.Process(block.data(), 480);
+  check(_mm_getcsr() == caller_csr, "DSP restores caller floating-point environment");
+  _mm_setcsr(saved_csr);
   return failures ? 1 : 0;
 }

@@ -15,6 +15,9 @@ class FlutterWindow : public Win32Window {
   // Creates a new FlutterWindow hosting a Flutter view running |project|.
   explicit FlutterWindow(const flutter::DartProject& project);
   virtual ~FlutterWindow();
+  void Restore();
+  // Runs generated audio through the real window lifecycle, never user audio.
+  int BackgroundSelfTest(const std::wstring& report);
 
  protected:
   // Win32Window:
@@ -24,6 +27,9 @@ class FlutterWindow : public Win32Window {
                          LPARAM const lparam) noexcept override;
 
  private:
+  bool AddTrayIcon();
+  bool tray_added_ = false;
+  UINT taskbar_created_ = 0;
   // The project to run.
   flutter::DartProject project_;
 

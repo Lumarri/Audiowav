@@ -9,3 +9,6 @@ add_executable(desktop_dsp_test desktop_dsp_test.cpp ../windows/runner/audio_dsp
 target_include_directories(desktop_dsp_test PRIVATE ../windows/runner ../android/app/src/main/cpp)
 target_compile_features(desktop_dsp_test PRIVATE cxx_std_17)
 add_test(NAME desktop_dsp_signal_checks COMMAND desktop_dsp_test)
+add_executable(desktop_dsp_bench desktop_dsp_bench.cpp ../windows/runner/audio_dsp.cpp ../android/app/src/main/cpp/reverb.cpp)
+target_include_directories(desktop_dsp_bench PRIVATE ../windows/runner ../android/app/src/main/cpp)
+target_compile_features(desktop_dsp_bench PRIVATE cxx_std_17)

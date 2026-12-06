@@ -13,12 +13,14 @@ class DesktopStudioScreen extends StatefulWidget {
   State<DesktopStudioScreen> createState() => _DesktopStudioScreenState();
 }
 
-class _DesktopStudioScreenState extends State<DesktopStudioScreen> {
+class _DesktopStudioScreenState extends State<DesktopStudioScreen>
+    with WidgetsBindingObserver {
   late final AudioController audio;
   String? target;
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     audio = widget.controller ?? AudioController();
     audio.addListener(_changed);
     audio.initialize();
@@ -29,7 +31,13 @@ class _DesktopStudioScreenState extends State<DesktopStudioScreen> {
   }
 
   @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    audio.setForeground(state == AppLifecycleState.resumed);
+  }
+
+  @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     audio.removeListener(_changed);
     if (widget.controller == null) audio.dispose();
     super.dispose();

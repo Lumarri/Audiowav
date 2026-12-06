@@ -81,6 +81,7 @@ class AudioController extends ChangeNotifier {
   Map<dynamic, dynamic> state = {};
   Timer? _poll, _debounce;
   bool _disposed = false, _polling = false;
+  bool _foreground = true;
   bool _sending = false, _dirty = false;
   bool loading = true;
   String? error;
@@ -221,7 +222,7 @@ class AudioController extends ChangeNotifier {
         state = data;
       }
       settings.enabled = running && settings.enabled;
-      _poll = Timer.periodic(const Duration(seconds: 1), (_) => refresh());
+      _startPolling();
     }
     loading = false;
     _notify();
@@ -261,6 +262,21 @@ class AudioController extends ChangeNotifier {
     } finally {
       _polling = false;
     }
+  }
+
+  void _startPolling() {
+    _poll?.cancel();
+    if (!_disposed && (_foreground || !isDesktop)) {
+      _poll = Timer.periodic(const Duration(seconds: 1), (_) => refresh());
+    }
+  }
+
+  // The native audio worker keeps running; only suspend UI status polling.
+  void setForeground(bool foreground) {
+    if (_foreground == foreground || _disposed) return;
+    _foreground = foreground;
+    _startPolling();
+    if (foreground && !loading) refresh();
   }
 
   void update(void Function(AudioSettings) change) {

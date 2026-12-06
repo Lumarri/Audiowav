@@ -87,6 +87,28 @@ void main() {
     expect(settings.balance, 1);
     expect(settings.reverb, 6);
   });
+  testWidgets('Windows background suspends only polling and resumes status', (
+    tester,
+  ) async {
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(channel, (call) async {
+          calls.add(call);
+          return {'platform': 'windows', 'running': true};
+        });
+    await controller.initialize();
+    controller.setForeground(false);
+    calls.clear();
+    await tester.pump(const Duration(seconds: 4));
+    expect(calls, isEmpty);
+    expect(controller.running, isTrue);
+    controller.setForeground(true);
+    await tester.pump();
+    expect(calls.map((c) => c.method), ['snapshot']);
+    await tester.pump(const Duration(seconds: 1));
+    expect(calls.where((c) => c.method == 'snapshot'), hasLength(2));
+    expect(calls.where((c) => c.method == 'stop'), isEmpty);
+    controller.setForeground(false);
+  });
   test('unsupported platforms never call the native audio API', () async {
     final unsupported = AudioController(channel: channel, supported: false);
     await unsupported.initialize();

@@ -23,9 +23,11 @@ class DesktopDsp {
   struct Filter {
     double b0 = 1, b1 = 0, b2 = 0, a1 = 0, a2 = 0;
     std::array<double, 2> z1{}, z2{};
+    bool active = false;
     float Tick(float input, int channel);
   };
   int rate_;
+  float smoothing_, release_;
   Reverb reverb_;
   std::array<Filter, 6> filters_;
   bool enabled_ = false;

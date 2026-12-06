@@ -41,6 +41,10 @@ Audiowav $version - Windows x64
 Extrae toda esta carpeta y abre audiowav.exe.
 Conserva las DLL y la carpeta data junto al EXE.
 
+Minimizar o cambiar de app mantiene el audio activo.
+La X envia Audiowav a la bandeja del sistema.
+Para terminar: clic derecho en su icono > Salir y detener audio.
+
 Archivo local: abre audio y activa el DSP. Incluye EQ, graves,
 ganancia, balance y doce controles de reverberacion.
 

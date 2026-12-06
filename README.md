@@ -10,7 +10,7 @@ La versión 1.5.0 incorpora una interfaz de escritorio, reproducción de archivo
 
 Para compilar: `flutter build windows --release`. Ejecuta `build/windows/x64/runner/Release/audiowav.exe` conservando las DLL y la carpeta `data` junto al ejecutable.
 
-El paquete portable de pruebas se publica en [Audiowav 1.5.0 para Windows](https://github.com/Lumarri/Audiowav/releases/tag/v1.5.0). Extrae el ZIP completo y abre `audiowav.exe`. El procesamiento local es completo; la captura directa de otras apps puede quedar en retorno WET. La ruta completa de otras apps requiere un cable virtual instalado por separado y elegir una salida física diferente.
+El paquete portable de pruebas se publica en [Audiowav 1.5.1 para Windows](https://github.com/Lumarri/Audiowav/releases/tag/v1.5.1). Extrae el ZIP completo y abre `audiowav.exe`. Minimizar, cambiar de app o cerrar la ventana mantiene el audio; la X la envía a la bandeja. Para terminar, elige **Salir y detener audio** en su icono. El procesamiento local es completo; la captura directa de otras apps puede quedar en retorno WET. La ruta completa de otras apps requiere un cable virtual instalado por separado y elegir una salida física diferente.
 
 ## Descargar para Android
 

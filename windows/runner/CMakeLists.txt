@@ -14,6 +14,7 @@ add_executable(${BINARY_NAME} WIN32
   "audio_dsp.cpp"
   "windows_audio.cpp"
   "windows_audio_test.cpp"
+  "background_self_test.cpp"
   "desktop_audio_plugin.cpp"
   "../../android/app/src/main/cpp/reverb.cpp"
   "${FLUTTER_MANAGED_DIR}/generated_plugin_registrant.cc"

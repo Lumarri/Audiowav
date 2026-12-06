@@ -134,6 +134,25 @@ int main(int argc, char** argv) {
         }
         std::cout << "PASS reset clears the delay network\n";
         {
+            Parameters settings; settings.enabled = true; settings.dry = 0;
+            settings.wet = 1; settings.decay = 20;
+            Reverb engine(rate);
+            engine.configure(settings);
+            std::vector<float> data(960, 0);
+            data[0] = .5f; engine.process(data.data(), 480);
+            settings.wet = 0; engine.configure(settings);
+            for (int i = 0; i < 3; ++i) {
+                std::fill(data.begin(), data.end(), 0.f); engine.process(data.data(), 480);
+            }
+            require(energy(data) == 0, "Bypass leaked wet output");
+            settings.wet = 1; engine.configure(settings);
+            data.assign(rate * 2, 0); render(engine, data);
+            require(energy(data) == 0, "Re-enabling wet resurrected stale audio");
+            data.assign(rate * 2, 0); data[0] = .5f; render(engine, data);
+            require(energy(data) > 1e-7, "Wet path did not resume after bypass");
+        }
+        std::cout << "PASS wet bypass clears stale tails and resumes\n";
+        {
             std::vector<float> source(20000);
             for (int i=0;i<20000;++i) source[i] = .1f*std::sin(i*.17f);
             auto a=source,b=source;
@@ -152,7 +171,7 @@ int main(int argc, char** argv) {
                 extreme.predelay = j%7 ? 0 : 100; extreme.width = 2;
                 if (j == 5) extreme.highCut = std::numeric_limits<float>::quiet_NaN();
                 engine.configure(extreme);
-                std::fill(block.begin(),block.end(),0);
+                std::fill(block.begin(),block.end(),0.f);
                 if (j < 10) block[0] = .25f;
                 engine.process(block.data(),1024);
                 for (float v : block) require(std::isfinite(v) && std::abs(v)<=1, "Unstable output at parameter extremes");
@@ -160,6 +179,6 @@ int main(int argc, char** argv) {
         }
         std::cout << "PASS finite output through parameter extremes and sample rates\n";
         if (argc > 1) { writeWave(argv[1]); std::cout << "Rendered demo: " << argv[1] << '\n'; }
-        std::cout << "All 10 DSP checks passed\n";
+        std::cout << "All 11 DSP checks passed\n";
     } catch (const std::exception& e) { std::cerr << "FAIL: " << e.what() << '\n'; return 1; }
 }

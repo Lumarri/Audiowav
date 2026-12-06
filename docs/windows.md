@@ -6,6 +6,8 @@ La versión 1.5.0 incorpora una aplicación de escritorio nativa para Windows 11
 
 Extrae **toda** la carpeta del ZIP y abre `audiowav.exe`. Conserva junto al ejecutable `flutter_windows.dll`, las DLL de runtime y la carpeta `data`.
 
+Desde 1.5.1, minimizar o cambiar de aplicación mantiene el motor activo. La **X** oculta la ventana en la bandeja del sistema. Pulsa su icono para volver; con clic derecho → **Salir y detener audio** termina la aplicación. Abrir de nuevo el acceso directo restaura la instancia existente. Si Windows no permite crear el icono de bandeja, la X minimiza la ventana para que siga accesible.
+
 - **Archivo local:** pulsa Abrir audio y selecciona un archivo compatible con Media Foundation. Incluye pausa, búsqueda y cola de reverb. El selector ofrece WAV, MP3, M4A, AAC, FLAC y WMA; la disponibilidad de decodificadores depende de Windows.
 - **Otras aplicaciones:** reproduce audio, selecciona el proceso que aparece y pulsa Activar DSP. En navegadores puede aparecer el proceso auxiliar que mantiene la sesión de audio. Solo se captura el proceso seleccionado y sus descendientes, excluyendo Audiowav.
 - El motor permite ecualizador de cinco bandas, graves, ganancia de hasta +12 dB, balance y los doce controles de Reverb Studio. El volumen de Windows cambia el volumen del dispositivo de salida predeterminado.
@@ -44,6 +46,16 @@ Para sustituir el original se usa `ISimpleAudioVolume` únicamente en las sesion
 
 Los ajustes y presets se guardan en `%LOCALAPPDATA%\Audiowav\settings.bin`. Al abrir la aplicación el motor empieza apagado; no se reanuda una captura automáticamente. Si se desconecta la salida, se informa el error y se debe volver a activar la ruta.
 
+### Segundo plano y carga de DSP (1.5.1)
+
+El hilo WASAPI conserva MMCSS y solicita HighQoS únicamente durante su propia ejecución, para mantener los plazos de audio con la ventana oculta. Espera eventos de salida, captura o control en lugar de sondear cada 5 ms. El búfer de captura reside en el heap. Las excepciones del procesamiento terminan la ruta con error y liberan el mute, sin escapar del hilo.
+
+Minimizar conserva el tamaño útil de la superficie Flutter. Perder la activación ya no fuerza el foco al hijo Flutter. Las consultas periódicas de la interfaz se suspenden mientras está en segundo plano; el inventario de dispositivos y sesiones se obtiene en otro hilo, y los ajustes se escriben tras 350 ms sin cambios, con vaciado al salir. Ninguna de estas tareas suspende el DSP.
+
+La reverb calcula coeficientes al configurar parámetros. Con WET establecido en cero, omite la red y limpia su cola una sola vez; al reactivarlo comienza una cola nueva. Los filtros planos se omiten y el DSP de escritorio evita los subnormales durante cada bloque, restaurando después el estado de coma flotante del llamador. Esto evita el incremento de CPU durante silencios y colas largas.
+
+Referencia de QoS: [SetThreadInformation, Microsoft](https://learn.microsoft.com/en-us/windows/win32/api/processthreadsapi/nf-processthreadsapi-setthreadinformation).
+
 ## Compilar
 
 Requisitos: Flutter compatible con `pubspec.yaml`, Visual Studio Build Tools 2022 con herramientas C++ x64, CMake y Windows SDK 10.0.26100 o posterior.
@@ -79,6 +91,14 @@ Las pruebas de señales verifican la respuesta del ecualizador y de graves, gana
 
 Los contadores de fotogramas, ejecución máxima de un bloque e interrupciones no miden la latencia total ni demuestran equivalencia sonora con Fruity Reeverb 2.
 
+Para comprobar el ciclo real de la ventana con un archivo generado, parámetros cambiantes y una fuente de audio propia:
+
+```powershell
+.\audiowav.exe --background-self-test C:\ruta\resultado-segundo-plano.txt
+```
+
+Esta prueba tarda aproximadamente 85 segundos. Comprueba minimización, ocultación en bandeja, restauración, pérdida de foco y captura de un proceso propio con la ventana oculta. Emite un tono muy bajo; no captura audio personal ni modifica los presets guardados. `desktop_dsp_bench.exe`, generado por CMake, mide tres cargas de 60 segundos de audio simulado: señal continua, cola seguida de silencio y bypass.
+
 ## Comprobación del 7 de noviembre de 2026
 
 En Windows 11 Home 24H2 (compilación 26100), Intel Core i5-10400T x64, la compilación Release pasó la prueba nativa: archivo mono a 44,1 kHz convertido a estéreo a 48 kHz, reproducción WASAPI, pausa, búsqueda en pausa y reanudación. La captura de un proceso propio con tono de prueba funcionó. En este equipo, silenciar su sesión también silenció la captura: el motor restauró el original y pasó al retorno WET. Se registraron 122.914 fotogramas, un bloque DSP máximo de 488 µs y cero interrupciones de salida. La prueba confirmó restauración del estado de mute al detener. No se capturó audio personal.
@@ -86,3 +106,17 @@ En Windows 11 Home 24H2 (compilación 26100), Intel Core i5-10400T x64, la compi
 Pasaron las 25 pruebas Flutter, incluidas dos de escritorio, y las suites nativas de reverb y DSP de escritorio (18 comprobaciones de señal en total). El análisis de Dart no informó problemas. La interfaz Release se abrió y se revisó en esta PC. La ruta con cable virtual está implementada y requiere instalar y comprobar un controlador por separado; no se presenta como verificada antes de esa prueba.
 
 Referencias de API: [captura por proceso](https://learn.microsoft.com/en-us/samples/microsoft/windows-classic-samples/applicationloopbackaudio-sample/), [Source Reader](https://learn.microsoft.com/en-us/windows/win32/medfound/source-reader), [ISimpleAudioVolume](https://learn.microsoft.com/en-us/windows/win32/api/audioclient/nn-audioclient-isimpleaudiovolume).
+
+## Comprobación del 6 de diciembre de 2026 (1.5.1)
+
+En la misma PC, Release pasó 26 pruebas Flutter, análisis Dart y 20 comprobaciones nativas de señal. La prueba con la ventana Flutter real reprodujo audio generado con decaimiento de 20 s y cambios de tamaño/predelay: 20 s minimizada, 30 s oculta en bandeja y 10 s tras restaurar. No hubo cierres ni underruns; el máximo observado de un bloque fue 626 µs. Verificó también que `WA_INACTIVE` no roba el foco y que detener une el hilo limpiamente. Después capturó un proceso propio durante 15 s en bandeja, con señal continua, 782.400 fotogramas, máximo de 426 µs y cero underruns. Esta prueba breve no garantiza estabilidad indefinida ni verifica cada aplicación externa.
+
+El benchmark Release, con 60 s de audio simulado por carga y el mismo equipo, obtuvo estos tiempos de pared (incluyen generación de señal y medición):
+
+| Carga | Antes | 1.5.1 |
+| --- | ---: | ---: |
+| Señal continua y todos los efectos | 1,008 s | 1,007 s |
+| Impulso, cola y silencio | 3,391 s | 0,964 s |
+| Motor desactivado | 0,827 s | 0,065 s |
+
+La reducción fue aproximadamente 72 % durante cola/silencio y 92 % en bypass en esa ejecución; la carga con señal continua fue similar. Son tiempos de procesamiento simulado, no porcentajes de CPU del sistema ni medidas de latencia. No se encontró un evento de error de Audiowav en el registro de aplicaciones consultado: las correcciones cubren fallos concretos de foco, minimización y carga; no se atribuye un cierre previo a una excepción no observada.

@@ -48,6 +48,7 @@ class WindowsAudio {
   std::wstring output_id_;
   uint64_t revision_ = 0;
   std::thread worker_;
+  HANDLE control_event_ = CreateEvent(nullptr, FALSE, FALSE, nullptr);
   std::atomic<bool> stop_{false}, paused_{false};
   std::atomic<int64_t> seek_{-1};
 };

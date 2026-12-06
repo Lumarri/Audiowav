@@ -34,7 +34,9 @@ private:
     int rate;
     bool initialized = false;
     Parameters target;
-    Coefficients previous;
+    Coefficients previous, next;
+    float dampPole = 0;
+    bool bypassed = false;
     std::array<Delay, 8> lines;
     std::array<Delay, 4> allpasses;
     std::array<Delay, 2> input;

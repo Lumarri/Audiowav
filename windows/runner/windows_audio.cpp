@@ -276,26 +276,26 @@ std::wstring Wide(const std::string& value) {
   MultiByteToWideChar(CP_UTF8, 0, value.data(), static_cast<int>(value.size()), result.data(), count);
   return result;
 }
-WindowsAudio::~WindowsAudio() { Stop(); }
+WindowsAudio::~WindowsAudio() { Stop(); if (control_event_) CloseHandle(control_event_); }
 void WindowsAudio::Configure(DesktopSettings settings) {
   bool should_stop = false;
   { std::lock_guard<std::mutex> lock(mutex_); settings_ = settings; ++revision_; should_stop = state_.live && !settings.enabled; }
   if (should_stop) Stop();
 }
 void WindowsAudio::Open(const std::wstring& path) {
-  Stop(); stop_ = false; paused_ = false; seek_ = -1;
+  Stop(); ResetEvent(control_event_); stop_ = false; paused_ = false; seek_ = -1;
   { std::lock_guard<std::mutex> lock(mutex_); state_ = {}; state_.title = Utf8(path.substr(path.find_last_of(L"/\\") + 1)); }
   worker_ = std::thread(&WindowsAudio::Run, this, path, 0, false);
 }
 void WindowsAudio::StartApp(DWORD pid, std::string label) {
   if (!pid || pid == GetCurrentProcessId()) return;
-  Stop(); stop_ = false; paused_ = false; seek_ = -1;
+  Stop(); ResetEvent(control_event_); stop_ = false; paused_ = false; seek_ = -1;
   { std::lock_guard<std::mutex> lock(mutex_); state_ = {}; state_.live = true; state_.pid = pid;
     state_.title = std::move(label); settings_.enabled = true; ++revision_; }
   worker_ = std::thread(&WindowsAudio::Run, this, std::wstring(), pid, false);
 }
 void WindowsAudio::StartCable(const std::wstring& id, std::string label) {
-  Stop(); stop_ = false; paused_ = false; seek_ = -1;
+  Stop(); ResetEvent(control_event_); stop_ = false; paused_ = false; seek_ = -1;
   { std::lock_guard<std::mutex> lock(mutex_); state_ = {}; state_.live = true;
     state_.title = std::move(label); settings_.enabled = true; ++revision_; }
   worker_ = std::thread(&WindowsAudio::Run, this, id, 0, true);
@@ -305,6 +305,7 @@ void WindowsAudio::SelectOutput(const std::wstring& id) {
 }
 void WindowsAudio::Stop() {
   stop_ = true;
+  SetEvent(control_event_);
   if (worker_.joinable()) worker_.join();
   std::lock_guard<std::mutex> lock(mutex_);
   state_.running = state_.ready = state_.playing = state_.live = state_.muted = state_.tail = state_.has_file = false;
@@ -313,8 +314,11 @@ void WindowsAudio::Toggle() {
   const auto state = Snapshot();
   if (paused_ && state.duration > 0 && state.position >= state.duration) seek_ = 0;
   paused_ = !paused_.load();
+  SetEvent(control_event_);
 }
-void WindowsAudio::Seek(int64_t milliseconds) { seek_ = std::max<int64_t>(0, milliseconds); }
+void WindowsAudio::Seek(int64_t milliseconds) {
+  seek_ = std::max<int64_t>(0, milliseconds); SetEvent(control_event_);
+}
 DesktopState WindowsAudio::Snapshot() { std::lock_guard<std::mutex> lock(mutex_); return state_; }
 std::vector<AudioApp> WindowsAudio::Apps() {
   std::vector<AudioApp> apps;
@@ -358,6 +362,11 @@ void WindowsAudio::Volume(float level) {
 }
 
 void WindowsAudio::Run(std::wstring path, DWORD pid, bool cable) {
+  // Audio deadlines continue while the window is occluded/minimized. This
+  // policy applies only to this worker, whose lifetime ends on Stop().
+  THREAD_POWER_THROTTLING_STATE qos{THREAD_POWER_THROTTLING_CURRENT_VERSION,
+      THREAD_POWER_THROTTLING_EXECUTION_SPEED, 0};
+  SetThreadInformation(GetCurrentThread(), ThreadPowerThrottling, &qos, sizeof(qos));
   ComScope com;
   HRESULT hr = com.hr;
   const bool mf_started = SUCCEEDED(hr) && SUCCEEDED(hr = MFStartup(MF_VERSION, MFSTARTUP_LITE));
@@ -374,9 +383,10 @@ void WindowsAudio::Run(std::wstring path, DWORD pid, bool cable) {
   Event output_event, capture_event;
   DWORD task_index = 0;
   HANDLE task = AvSetMmThreadCharacteristics(L"Pro Audio", &task_index);
-  DesktopDsp dsp;
   auto execute = [&]() -> HRESULT {
     if (FAILED(hr)) return hr;
+    if (!control_event_ || !output_event.value || !capture_event.value) return E_OUTOFMEMORY;
+    DesktopDsp dsp;
     UINT32 capacity = 0;
     if (pid) AW_CHECK(ProcessCapture(pid, input, capture, capture_event.value));
     else if (cable) {
@@ -392,7 +402,8 @@ void WindowsAudio::Run(std::wstring path, DWORD pid, bool cable) {
     state.running = true; state.has_file = !live; state.ready = !live;
     std::vector<float> decoded;
     size_t cursor = 0;
-    std::array<float, rate * 2> ring{};
+    // Keep the capture ring off the limited Windows worker stack.
+    std::vector<float> ring(rate * 2, 0);
     size_t read = 0, write = 0, queued = 0;
     std::array<float, block_frames * 2> block{};
     DesktopSettings settings;
@@ -466,7 +477,7 @@ void WindowsAudio::Run(std::wstring path, DWORD pid, bool cable) {
         if (now - last_publish > std::chrono::milliseconds(100)) {
           std::lock_guard<std::mutex> lock(mutex_); state_ = state; last_publish = now;
         }
-        Sleep(10); continue;
+        WaitForSingleObject(control_event_, 100); continue;
       }
       if (!output_started) { AW_CHECK(output->Start()); output_started = true; }
       UINT32 padding = 0;
@@ -526,11 +537,16 @@ void WindowsAudio::Run(std::wstring path, DWORD pid, bool cable) {
       if (now - last_publish >= std::chrono::milliseconds(100)) {
         std::lock_guard<std::mutex> lock(mutex_); state_ = state; last_publish = now;
       }
-      WaitForSingleObject(output_event.value, 5);
+      HANDLE events[]{control_event_, output_event.value, capture_event.value};
+      WaitForMultipleObjects(live ? 3 : 2, events, FALSE, 100);
     }
     return S_OK;
   };
-  hr = execute();
+  // A decoder/allocation exception must stop this stream and restore its mute
+  // state rather than escape std::thread and terminate the whole application.
+  try { hr = execute(); }
+  catch (const std::bad_alloc&) { hr = E_OUTOFMEMORY; }
+  catch (const std::exception&) { hr = E_FAIL; }
   mute.Restore();
   if (input) input->Stop();
   if (output) output->Stop();

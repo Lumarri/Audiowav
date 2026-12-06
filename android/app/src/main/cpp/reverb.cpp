@@ -33,6 +33,8 @@ Reverb::Reverb(int sampleRate) : rate(std::clamp(sampleRate, 8000, 192000)) {
     for (auto& line : lines) line = Delay(int(rate * .12f) + 8);
     for (auto& line : allpasses) line = Delay(int(rate * .02f) + 8);
     for (auto& line : input) line = Delay(int(rate * .5f) + 8);
+    dampPole = std::exp(-6.283185307f * std::min(4000.f, rate * .4f) / rate);
+    next = coefficients();
 }
 void Reverb::configure(Parameters p) {
     p.decay = bounded(p.decay, .1f, 20, 1.4f);
@@ -49,6 +51,7 @@ void Reverb::configure(Parameters p) {
     p.highCut = bounded(p.highCut, 2000, 20000, 18000);
     p.width = bounded(p.width, 0, 2, 1);
     target = p;
+    next = coefficients();
 }
 void Reverb::reset() {
     for (auto& d : lines) d.clear();
@@ -83,9 +86,22 @@ Reverb::Coefficients Reverb::coefficients() const {
 }
 void Reverb::process(float* stereo, int frames) {
     if (!stereo || frames <= 0) return;
-    const Coefficients next = coefficients();
     if (!initialized) { previous = next; initialized = true; }
-    const float dampPole = std::exp(-6.283185307f * std::min(4000.f, rate * .4f) / rate);
+    if (previous.wet == 0 && next.wet == 0) {
+        // Clear once when the wet path settles to zero, so stale tails cannot
+        // return on re-enable. Keep the dry transition and finite sanitization.
+        if (!bypassed) { reset(); initialized = true; bypassed = true; }
+        for (int n = 0; n < frames; ++n) {
+            const float dry = interpolate(previous.dry, next.dry, float(n + 1) / frames);
+            for (int ch = 0; ch < 2; ++ch) {
+                float& x = stereo[n * 2 + ch];
+                x = std::isfinite(x) ? std::clamp(x * dry, -1.f, 1.f) : 0;
+            }
+        }
+        previous = next;
+        return;
+    }
+    bypassed = false;
     for (int n = 0; n < frames; ++n) {
         const float t = float(n + 1) / frames;
         const auto blend = [t](float a, float b) { return interpolate(a, b, t); };

@@ -57,15 +57,65 @@ DesktopAudioPlugin::DesktopAudioPlugin(flutter::BinaryMessenger* messenger, HWND
   channel_ = std::make_unique<flutter::MethodChannel<EncodableValue>>(messenger, "audiowav/audio",
       &flutter::StandardMethodCodec::GetInstance());
   channel_->SetMethodCallHandler([this](const auto& call, auto result) { Handle(call, std::move(result)); });
+  service_ = std::thread(&DesktopAudioPlugin::Service, this);
+}
+DesktopAudioPlugin::~DesktopAudioPlugin() {
+  channel_->SetMethodCallHandler(nullptr);
+  audio_.Stop();
+  { std::lock_guard<std::mutex> lock(service_mutex_); stopping_ = true; }
+  service_wake_.notify_one();
+  if (service_.joinable()) service_.join();
+}
+void DesktopAudioPlugin::SetVisible(bool visible) {
+  { std::lock_guard<std::mutex> lock(service_mutex_); visible_ = visible; }
+  service_wake_.notify_one();
 }
 void DesktopAudioPlugin::Save() {
   auto bytes = flutter::StandardMessageCodec::GetInstance().EncodeMessage(EncodableValue(settings_));
-  auto path = SettingsPath(); if (path.empty()) return;
-  auto temporary = path; temporary += L".tmp";
-  std::ofstream file(temporary, std::ios::binary | std::ios::trunc);
-  if (!file || !bytes) return;
-  file.write(reinterpret_cast<const char*>(bytes->data()), static_cast<std::streamsize>(bytes->size())); file.close();
-  if (file) MoveFileEx(temporary.c_str(), path.c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH);
+  if (!bytes) return;
+  { std::lock_guard<std::mutex> lock(service_mutex_);
+    pending_save_ = std::move(*bytes);
+    save_at_ = std::chrono::steady_clock::now() + std::chrono::milliseconds(350);
+  }
+  service_wake_.notify_one();
+}
+void DesktopAudioPlugin::Service() {
+  const HRESULT com = CoInitializeEx(nullptr, COINIT_MULTITHREADED);
+  auto scan_at = std::chrono::steady_clock::time_point::min();
+  for (;;) {
+    std::vector<uint8_t> bytes;
+    bool scan = false, stopping = false;
+    { std::unique_lock<std::mutex> lock(service_mutex_);
+      const auto now = std::chrono::steady_clock::now();
+      stopping = stopping_;
+      if (!pending_save_.empty() && (stopping || now >= save_at_)) bytes.swap(pending_save_);
+      scan = visible_ && !stopping && now >= scan_at;
+      if (!scan && bytes.empty() && !stopping) {
+        auto wake = visible_ ? scan_at : std::chrono::steady_clock::time_point::max();
+        if (!pending_save_.empty()) wake = std::min(wake, save_at_);
+        service_wake_.wait_until(lock, wake); continue;
+      }
+    }
+    if (!bytes.empty()) {
+      auto path = SettingsPath();
+      if (!path.empty()) {
+        auto temporary = path; temporary += L".tmp";
+        std::ofstream file(temporary, std::ios::binary | std::ios::trunc);
+        file.write(reinterpret_cast<const char*>(bytes.data()), static_cast<std::streamsize>(bytes.size())); file.close();
+        if (file) MoveFileEx(temporary.c_str(), path.c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH);
+      }
+    }
+    if (stopping) break;
+    if (scan) {
+      auto apps = audiowav::WindowsAudio::Apps();
+      auto devices = audiowav::WindowsAudio::Devices();
+      const float volume = audiowav::WindowsAudio::Volume();
+      { std::lock_guard<std::mutex> lock(service_mutex_);
+        cached_apps_ = std::move(apps); cached_devices_ = std::move(devices); cached_volume_ = volume; }
+      scan_at = std::chrono::steady_clock::now() + std::chrono::seconds(2);
+    }
+  }
+  if (SUCCEEDED(com)) CoUninitialize();
 }
 void DesktopAudioPlugin::Configure() {
   audiowav::DesktopSettings s;
@@ -93,8 +143,9 @@ void DesktopAudioPlugin::Configure() {
   audio_.Configure(s);
 }
 EncodableValue DesktopAudioPlugin::Snapshot() {
-  if (GetTickCount64() - scanned_ > 2000) { apps_ = audiowav::WindowsAudio::Apps();
-    devices_ = audiowav::WindowsAudio::Devices(); scanned_ = GetTickCount64(); }
+  float volume;
+  { std::lock_guard<std::mutex> lock(service_mutex_);
+    apps_ = cached_apps_; devices_ = cached_devices_; volume = cached_volume_; }
   const auto s = audio_.Snapshot();
   EncodableList targets;
   for (const auto& app : apps_) targets.emplace_back(EncodableMap{
@@ -143,7 +194,7 @@ EncodableValue DesktopAudioPlugin::Snapshot() {
       {EncodableValue("captureTargets"), EncodableValue(targets)},
       {EncodableValue("captureProbe"), EncodableValue(capture)},
       {EncodableValue("advancedDetection"), EncodableValue(true)},
-      {EncodableValue("volume"), EncodableValue(static_cast<double>(audiowav::WindowsAudio::Volume()))},
+      {EncodableValue("volume"), EncodableValue(static_cast<double>(volume))},
       {EncodableValue("error"), s.error.empty() ? EncodableValue() : EncodableValue(s.error)},
       {EncodableValue("outputDevice"), EncodableValue(s.device)},
       {EncodableValue("outputDevices"), EncodableValue(outputs)},
