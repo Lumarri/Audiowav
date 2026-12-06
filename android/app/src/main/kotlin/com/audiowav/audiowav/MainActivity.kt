@@ -63,6 +63,10 @@ class MainActivity : FlutterActivity() {
                             result.success(snapshot())
                         }
                         "snapshot" -> result.success(snapshot())
+                        "selectCaptureTarget" -> {
+                            saveCaptureTarget(call.arguments as String)
+                            result.success(null)
+                        }
                         "startCaptureProbe" -> beginProbe(call.arguments as String, result)
                         "startExternalDsp" -> beginProbe(call.arguments as String, result, dsp = true)
                         "stopCaptureProbe" -> {
@@ -124,13 +128,22 @@ class MainActivity : FlutterActivity() {
     private fun beginProbe(target: String, result: MethodChannel.Result, dsp: Boolean = false) {
         if (Build.VERSION.SDK_INT < 29) { result.error("UNSUPPORTED", "La prueba requiere Android 10 o posterior.", null); return }
         if (probeResult != null || CaptureProbeService.busy()) { result.error("PROBE_BUSY", "Ya hay una prueba en curso.", null); return }
-        CaptureProbeService.targetUid(this, target)
+        saveCaptureTarget(target)
         probeResult = result; probeTarget = target; probeDsp = dsp
         try {
             if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
                 requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), 44)
             } else requestProjection()
         } catch (failure: Exception) { failProbe(failure.localizedMessage ?: "No se pudo solicitar la autorización.") }
+    }
+
+    private fun saveCaptureTarget(target: String) {
+        check(Build.VERSION.SDK_INT >= 29) { "La captura requiere Android 10 o posterior." }
+        CaptureProbeService.targetUid(this, target)
+        val prefs = getSharedPreferences("studio", MODE_PRIVATE)
+        val saved = JSONObject(prefs.getString("settings", "{}") ?: "{}")
+        saved.put("captureTarget", target)
+        prefs.edit().putString("settings", saved.toString()).apply()
     }
 
     private fun requestProjection() {

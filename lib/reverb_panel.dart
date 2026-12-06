@@ -14,6 +14,7 @@ class ReverbPanel extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final s = audio.settings;
+    final captureTarget = audio.preferredCaptureTarget;
     final p = s.reverbParams;
     final available = audio.available('reverb');
     final reverbError =
@@ -87,6 +88,34 @@ class ReverbPanel extends StatelessWidget {
           ],
         ),
         const SizedBox(height: 10),
+        if (!audio.isDesktop &&
+            !audio.localReverbView &&
+            audio.state['captureSupported'] == true &&
+            audio.captureTargets.isNotEmpty) ...[
+          DropdownButtonFormField<String>(
+            key: ValueKey('studio-source:${captureTarget?['id']}'),
+            initialValue: captureTarget?['id'] as String?,
+            isExpanded: true,
+            decoration: const InputDecoration(labelText: 'App de origen'),
+            items: audio.captureTargets
+                .map(
+                  (target) => DropdownMenuItem<String>(
+                    value: target['id'] as String,
+                    child: Text(
+                      target['label'] as String,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                )
+                .toList(),
+            onChanged: audio.captureActive || audio.probePending
+                ? null
+                : (id) {
+                    if (id != null) audio.selectCaptureTarget(id);
+                  },
+          ),
+          const SizedBox(height: 10),
+        ],
         Text(
           audio.localReverbView
               ? (audio.localDsp
@@ -103,7 +132,7 @@ class ReverbPanel extends StatelessWidget {
           padding: const EdgeInsets.only(top: 6),
           child: Text(
             audio.localReverbView
-                ? 'El DSP procesa el archivo abierto aquí. Para escuchar YouTube Music, selecciona Otras apps.'
+                ? 'El DSP procesa el archivo abierto aquí. Para Spotify o YouTube Music, selecciona Otras apps.'
                 : audio.externalDspActive
                 ? (audio.externalDryControl
                       ? 'El audio de la app pasa por el DSP propio. DRY y WET controlan la mezcla procesada. Esta ruta añade retardo.'

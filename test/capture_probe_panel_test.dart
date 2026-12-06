@@ -116,8 +116,20 @@ void main() {
       await tester.ensureVisible(find.text('Probar 20 segundos'));
       await tester.tap(find.text('Probar 20 segundos'));
       await tester.pump();
-      expect(calls.first.method, 'startCaptureProbe');
-      expect(calls.first.arguments, 'com.spotify.music');
+      expect(
+        calls
+            .where((call) => call.method == 'selectCaptureTarget')
+            .single
+            .arguments,
+        'com.spotify.music',
+      );
+      expect(
+        calls
+            .where((call) => call.method == 'startCaptureProbe')
+            .single
+            .arguments,
+        'com.spotify.music',
+      );
       expect(find.text('Detener prueba'), findsOneWidget);
       await tester.tap(find.text('Detener prueba'));
       await tester.pump();

@@ -2,30 +2,17 @@ import 'package:flutter/material.dart';
 
 import 'audio_controller.dart';
 
-class CaptureProbePanel extends StatefulWidget {
+class CaptureProbePanel extends StatelessWidget {
   const CaptureProbePanel({super.key, required this.audio});
   final AudioController audio;
 
   @override
-  State<CaptureProbePanel> createState() => _CaptureProbePanelState();
-}
-
-class _CaptureProbePanelState extends State<CaptureProbePanel> {
-  String? target;
-
-  @override
   Widget build(BuildContext context) {
-    final audio = widget.audio;
     if (!audio.supported || audio.state['captureSupported'] != true) {
       return const SizedBox.shrink();
     }
     final targets = audio.captureTargets;
-    final ids = targets.map((item) => item['id'] as String).toList();
-    final selected = ids.contains(target)
-        ? target
-        : ids.contains('app.rvx.android.apps.youtube.music')
-        ? 'app.rvx.android.apps.youtube.music'
-        : ids.firstOrNull;
+    final selected = audio.preferredCaptureTarget?['id'] as String?;
     final busy = audio.captureActive || audio.probePending;
     final probe = audio.captureProbe;
     final elapsed = (probe['elapsedMs'] as num? ?? 0).toDouble();
@@ -98,7 +85,9 @@ class _CaptureProbePanelState extends State<CaptureProbePanel> {
                       .toList(),
                   onChanged: busy
                       ? null
-                      : (value) => setState(() => target = value),
+                      : (value) {
+                          if (value != null) audio.selectCaptureTarget(value);
+                        },
                 ),
               const SizedBox(height: 12),
               Text(

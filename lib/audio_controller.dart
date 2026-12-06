@@ -17,6 +17,7 @@ const equalizerPresets = <String, List<double>>{
 class AudioSettings {
   bool enabled = false;
   String preset = 'Plano';
+  String? captureTarget;
   List<double> bands = [0, 0, 0, 0, 0];
   double bass = 0, gain = 0, balance = 0, wet = .25;
   int reverb = 0;
@@ -26,6 +27,7 @@ class AudioSettings {
   Map<String, dynamic> toMap() => {
     'enabled': enabled,
     'preset': preset,
+    'captureTarget': captureTarget,
     'bands': List<double>.of(bands),
     'bass': bass,
     'gain': gain,
@@ -39,6 +41,9 @@ class AudioSettings {
   void restore(Map<dynamic, dynamic> map) {
     enabled = map['enabled'] == true;
     preset = map['preset'] as String? ?? 'Plano';
+    captureTarget = map['captureTarget'] is String
+        ? map['captureTarget'] as String
+        : null;
     final saved = map['bands'];
     if (saved is List && saved.length == 5) {
       bands = saved
@@ -101,6 +106,8 @@ class AudioController extends ChangeNotifier {
   Map? get preferredCaptureTarget {
     final targets = captureTargets;
     for (final id in [
+      if (captureActive) captureProbe['target'],
+      settings.captureTarget,
       captureProbe['target'],
       'app.rvx.android.apps.youtube.music',
     ]) {
@@ -109,6 +116,20 @@ class AudioController extends ChangeNotifier {
       }
     }
     return targets.firstOrNull;
+  }
+
+  Future<void> selectCaptureTarget(String id) async {
+    if (captureActive ||
+        probePending ||
+        !captureTargets.any((target) => target['id'] == id)) {
+      return;
+    }
+    settings.captureTarget = id;
+    _localReverbView = false;
+    error = null;
+    _notify();
+    // Persist the source without enabling/configuring audio or requesting capture.
+    await _invoke('selectCaptureTarget', id);
   }
 
   bool get running => state['running'] == true;
@@ -318,6 +339,7 @@ class AudioController extends ChangeNotifier {
 
   Future<void> startCaptureProbe(String target) async {
     if (probePending || captureActive || !supported) return;
+    settings.captureTarget = target;
     probePending = true;
     error = null;
     _notify();
@@ -337,6 +359,7 @@ class AudioController extends ChangeNotifier {
 
   Future<void> startExternalDsp(String target) async {
     if (probePending || captureActive || !supported) return;
+    settings.captureTarget = target;
     probePending = true;
     error = null;
     _localReverbView = false;

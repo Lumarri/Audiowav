@@ -277,8 +277,11 @@ class AudioService : Service() {
         instance = null
         detector.shutdownNow()
         mainHandler.removeCallbacksAndMessages(null)
-        settings.put("enabled", false)
-        getSharedPreferences("studio", MODE_PRIVATE).edit().putString("settings", settings.toString()).apply()
+        // Source selection is a UI preference and does not reconfigure this
+        // engine. Preserve its latest value instead of writing a stale copy.
+        val prefs = getSharedPreferences("studio", MODE_PRIVATE)
+        val saved = JSONObject(prefs.getString("settings", "{}") ?: "{}").put("enabled", false)
+        prefs.edit().putString("settings", saved.toString()).apply()
         unregisterReceiver(receiver)
         releasePlayer()
         externalRacks.values.forEach { it.release() }; externalRacks.clear()

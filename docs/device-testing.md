@@ -59,6 +59,19 @@ El usuario confirmó recepción de audio en la prueba con YouTube Music; las dem
 6. Detener desde la app, desde la notificación y desde el control Android de proyección. Deben liberarse `AudioRecord` y el token, y retirarse la notificación. Esperar 20 segundos debe detener la prueba automáticamente.
 7. Repetir con cada app instalada y confirmar que cada prueba solicita un token nuevo. La autorización no se restaura al reabrir o reiniciar el teléfono. La interfaz debe seguir indicando que aún no se aplica el DSP externo.
 
+## Selección de Spotify en Android (1.6.0)
+
+Spotify (`com.spotify.music`) ya pertenece a la lista de paquetes consultables y a la captura limitada por UID. Esta versión corrige la discrepancia entre el selector inferior y el acceso directo de Reverb Studio: ambos comparten la fuente, la guardan y dejan de priorizar RVX sobre una elección explícita. Añade **App de origen** directamente en Reverb Studio. No usa la API web de Spotify ni descarga canciones.
+
+1. Con Spotify instalado en el mismo perfil Android, reproducir una canción. Abrir **Reverb Studio → Otras apps** y elegir **Spotify** en **App de origen**.
+2. Comprobar que el selector del panel inferior también dice Spotify y que el botón superior muestra **Activar DSP · Spotify**. Cambiar la selección no debe solicitar permisos, iniciar servicios ni capturar audio.
+3. Volver a abrir Audiowav: debe conservar Spotify si sigue instalada, con el motor apagado hasta una acción explícita. Si se desinstala, debe elegir una fuente disponible sin fallar.
+4. Pulsar **Probar 20 segundos**, autorizar personalmente y mantener música reproduciéndose. Solo un resultado con señal confirma recepción en esa ejecución. Una prueba anterior de YouTube Music no confirma Spotify.
+5. Para procesar, detener la prueba, pulsar **Activar DSP · Spotify** y autorizar una captura nueva. Activar la reverb y comparar WET, filtros y decaimiento. Comprobar DRY únicamente si el control del original se confirma.
+6. Cambiar a Spotify y mantener la música varios minutos, después bloquear y desbloquear la pantalla. Registrar error, underruns o cierre si aparece. Detener desde la notificación debe liberar la captura y restaurar el original.
+
+Pasaron 28 pruebas Flutter y el análisis Dart, incluidas selección compartida, inicio explícito, restauración de la elección y alternativa tras desinstalación. Estas comprobaciones no verifican la recepción real de Spotify ni la estabilidad en segundo plano del Moto. Android exige que la app de origen permita la captura según sus políticas: [documentación oficial](https://developer.android.com/media/platform/av-capture).
+
 ## DSP local (1.2.0)
 
 1. Abrir un archivo mono o estéreo desde el reproductor. El panel debe indicar `DSP propio · Archivo local` y habilitar PRE DEL, SIZE, L.CUT, H.CUT, DRY y WIDTH.
