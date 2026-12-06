@@ -71,6 +71,10 @@ Prueba manual pendiente en el Moto: iniciar primero **Probar 20 segundos** con l
 
 La suite de instrumento incorpora un caso de entrada generada para el hilo en vivo, con salida AudioTrack y DSP JNI reales: cambios de parámetros, pausa, reanudación y detención con liberación. No utiliza el micrófono ni una proyección real. Estas pruebas no sustituyen la comprobación de YouTube Music en el teléfono.
 
+Validación del 6 de diciembre de 2026, emulador Android 35 x86_64: 30 pruebas Flutter y 16 JVM aprobadas; análisis de Flutter sin incidencias. La ejecución completa terminó con `All 5 device checks passed`: JNI, hilo en vivo (99.840 fotogramas), WAV estéreo, WAV mono y AAC. El caso en vivo comprobó cambios de parámetros, pausa, reanudación, detención y liberación. Una ejecución aislada también pasó con 68.608 fotogramas. Los archivos registraron 0 underruns antes y después de la búsqueda, y 1–2 al finalizar, sin aumento después de repetir.
+
+Hubo intentos anteriores fallidos: un tiempo de espera del hilo en vivo, sin traza suficiente para atribuir la causa, y un tiempo de inicialización agotado en el codificador AAC de Android al crear el archivo de prueba (`allocate exceeded timeout`). Ambos resultados se conservan como incidencias intermitentes del ensayo; una ejecución posterior aprobada no demuestra estabilidad prolongada. La APK ARM64 Release se compiló, pero aún falta probar captura, escucha y segundo plano con YouTube Music oficial en el Moto.
+
 ## Selección de Spotify en Android (1.6.0)
 
 Spotify (`com.spotify.music`) ya pertenece a la lista de paquetes consultables y a la captura limitada por UID. Esta versión corrige la discrepancia entre el selector inferior y el acceso directo de Reverb Studio: ambos comparten la fuente, la guardan y dejan de priorizar RVX sobre una elección explícita. Añade **App de origen** directamente en Reverb Studio. No usa la API web de Spotify ni descarga canciones.

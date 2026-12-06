@@ -27,10 +27,19 @@ import kotlin.math.sin
 /** Device checks for actual platform decoding, JNI and AudioTrack, with generated audio only. */
 class DspInstrumentation : Instrumentation() {
     private var sourceControlOnly = false
-    override fun onCreate(arguments: Bundle?) { sourceControlOnly = arguments?.getString("check") == "sourceControl"; super.onCreate(arguments); start() }
+    private var liveOnly = false
+    override fun onCreate(arguments: Bundle?) {
+        sourceControlOnly = arguments?.getString("check") == "sourceControl"
+        liveOnly = arguments?.getString("check") == "live"
+        super.onCreate(arguments); start()
+    }
     override fun onStart() {
         val result = Bundle()
         try {
+            if (liveOnly) {
+                result.putString("stream", "\n${livePipelineCheck()}\n")
+                finish(Activity.RESULT_OK, result); return
+            }
             if (sourceControlOnly) {
                 sourceControlCheck()
                 result.putString("stream", "\nPASS source attenuation and restoration on a generated silent audio session.\n")
@@ -78,7 +87,12 @@ class DspInstrumentation : Instrumentation() {
             targetContext.getSystemService(AudioManager::class.java), { updates.set(it) }, { failure.set(it) })
         try {
             player.start()
-            until("Live worker did not receive generated audio") { updates.get()["dspReady"] == true || failure.get() != null }
+            try {
+                until("Live worker did not receive generated audio") { updates.get()["dspReady"] == true || failure.get() != null }
+            } catch (error: Exception) {
+                val worker = Thread.getAllStackTraces().entries.firstOrNull { it.key.name == "Audiowav-LiveDSP" }
+                throw IllegalStateException("${error.message}; session=${player.audioSessionId}; updates=${updates.get()}; worker=${worker?.key?.state}\n${worker?.value?.joinToString("\n")}", error)
+            }
             check(failure.get() == null) { failure.get().orEmpty() }
             repeat(12) { i ->
                 player.configure(JSONObject(config.toString()).put("balance", (i - 6) / 6.0))
