@@ -31,4 +31,14 @@ class CaptureSignalMeterTest {
         assertEquals(-6.0206, result["peakDb"] as Double, .0001)
         assertEquals(-6.0206, result["rmsDb"] as Double, .0001)
     }
+    @Test fun realtimeAccessReturnsPeakAndConfirmationWithoutSnapshot() {
+        val meter = CaptureSignalMeter()
+        val pcm = shortArrayOf(-32768, 100, 32767, 32000)
+        assertEquals(32768, meter.add(pcm, 2))
+        assertFalse(meter.signalDetected)
+        repeat(2) { meter.add(pcm, 2) }
+        assertTrue(meter.signalDetected)
+        assertEquals(0, meter.add(pcm, 0))
+        assertEquals(3L, meter.snapshot()["frames"])
+    }
 }

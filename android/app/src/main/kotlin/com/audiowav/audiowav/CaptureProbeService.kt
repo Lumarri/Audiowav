@@ -39,7 +39,7 @@ class CaptureProbeService : Service() {
         const val STOP = "com.audiowav.PROBE_STOP"
         const val DURATION_MS = 20000L
         private val targets = linkedMapOf(
-            "com.google.android.apps.youtube.music" to "YouTube Music",
+            "com.google.android.apps.youtube.music" to "YouTube Music (oficial)",
             "app.rvx.android.apps.youtube.music" to "YouTube Music RVX",
             "com.spotify.music" to "Spotify",
             "deezer.android.app" to "Deezer"

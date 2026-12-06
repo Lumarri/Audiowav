@@ -5,6 +5,7 @@ import android.app.Instrumentation
 import android.media.AudioAttributes
 import android.media.AudioFormat
 import android.media.AudioTrack
+import android.media.AudioManager
 import android.media.audiofx.DynamicsProcessing
 import android.media.MediaCodec
 import android.media.MediaCodecInfo
@@ -37,17 +38,65 @@ class DspInstrumentation : Instrumentation() {
                 return
             }
             jniSignalCheck()
+            val liveReport = livePipelineCheck()
             val stereo = File(targetContext.cacheDir, "dsp-test-stereo.wav")
             val mono = File(targetContext.cacheDir, "dsp-test-mono.wav")
             val aac = File(targetContext.cacheDir, "dsp-test-aac.m4a")
             wave(stereo, 2); wave(mono, 1); encodeAac(aac)
             val reports = listOf(stereo, mono, aac).map { playback(it) }
-            result.putString("stream", "\nPASS native JNI dry/wet mapping\n${reports.joinToString("\n")}\nAll 4 device checks passed.\n")
+            result.putString("stream", "\nPASS native JNI dry/wet mapping\n$liveReport\n${reports.joinToString("\n")}\nAll 5 device checks passed.\n")
             listOf(stereo, mono, aac).forEach { it.delete() }
             finish(Activity.RESULT_OK, result)
         } catch (failure: Throwable) {
             result.putString("stream", "\nFAIL: ${failure.stackTraceToString()}\n")
             finish(Activity.RESULT_CANCELED, result)
+        }
+    }
+    private fun livePipelineCheck(): String {
+        // Generated input exercises the real live worker, JNI, AudioTrack,
+        // settings updates and cancellation without microphone/projection.
+        val input = object : PcmCaptureInput {
+            @Volatile var silent = false
+            @Volatile var closed = false
+            private var frame = 0L
+            override fun start() {}
+            override fun read(stereo: ShortArray): Int {
+                Thread.sleep(10)
+                for (i in stereo.indices step 2) {
+                    val sample = if (silent) 0 else (150 * sin(frame++ * 2 * Math.PI * 330 / 48000)).toInt()
+                    stereo[i] = sample.toShort(); stereo[i + 1] = sample.toShort()
+                }
+                return stereo.size
+            }
+            override fun stop() {}
+            override fun close() { closed = true }
+        }
+        val updates = AtomicReference<Map<String, Any?>>(emptyMap())
+        val failure = AtomicReference<String?>(null)
+        val config = JSONObject("""{"enabled":true,"reverb":3,"wet":0.4,"reverbParams":{"decay":2,"dry":0}}""")
+        val player = CapturedDspPlayer.generated(input, config,
+            targetContext.getSystemService(AudioManager::class.java), { updates.set(it) }, { failure.set(it) })
+        try {
+            player.start()
+            until("Live worker did not receive generated audio") { updates.get()["dspReady"] == true || failure.get() != null }
+            check(failure.get() == null) { failure.get().orEmpty() }
+            repeat(12) { i ->
+                player.configure(JSONObject(config.toString()).put("balance", (i - 6) / 6.0))
+                Thread.sleep(40)
+            }
+            input.silent = true
+            until("Live worker did not report the song pause") { updates.get()["signalRecent"] == false || failure.get() != null }
+            check(updates.get()["dspReady"] == true) { "A pause incorrectly disabled studio controls" }
+            input.silent = false
+            until("Live worker did not recover after song pause") { updates.get()["signalRecent"] == true || failure.get() != null }
+            check(failure.get() == null) { failure.get().orEmpty() }
+            val frames = updates.get()["processedFrames"]
+            player.stop()
+            check(player.awaitStopped(2000)) { "Live worker did not stop promptly" }
+            check(input.closed && player.audioSessionId == 0) { "Live resources were not released" }
+            return "PASS generated live pipeline: $frames frames; settings/pause/resume/stop and cleanup"
+        } finally {
+            player.stop(); player.awaitStopped(2000)
         }
     }
     private fun sourceControlCheck() {

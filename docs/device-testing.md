@@ -59,6 +59,18 @@ El usuario confirmó recepción de audio en la prueba con YouTube Music; las dem
 6. Detener desde la app, desde la notificación y desde el control Android de proyección. Deben liberarse `AudioRecord` y el token, y retirarse la notificación. Esperar 20 segundos debe detener la prueba automáticamente.
 7. Repetir con cada app instalada y confirmar que cada prueba solicita un token nuevo. La autorización no se restaura al reabrir o reiniciar el teléfono. La interfaz debe seguir indicando que aún no se aplica el DSP externo.
 
+## YouTube Music oficial y DSP en vivo (1.7.0)
+
+La fuente oficial es `com.google.android.apps.youtube.music`, identificada como **YouTube Music (oficial)**. RVX conserva su paquete y su etiqueta propios. Sin preferencias guardadas se elige primero la app oficial; una selección guardada o una captura activa mantienen prioridad. Esta actualización refactoriza Audiowav, sin modificar YouTube Music.
+
+El medidor calcula pico y energía en una pasada; la consulta de confirmación devuelve un booleano sin construir un mapa ni calcular dB. Los mapas de diagnóstico se publican como máximo cada 250 ms. El balance se envía solo al aplicar ajustes. `PcmCaptureInput` separa captura de procesamiento y permite probar el mismo hilo con audio generado. El adaptador de producción usa `AudioRecord.READ_BLOCKING`; la salida se prima sin bloquear y luego usa `AudioTrack.WRITE_BLOCKING`. Detener invoca stop/pause para interrumpir I/O, y el propietario libera los recursos. Referencias: [AudioRecord](https://developer.android.com/reference/android/media/AudioRecord), [AudioTrack](https://developer.android.com/reference/android/media/AudioTrack).
+
+`CaptureContinuity` verifica si la señal continúa después de atenuar el original; una vez confirmado, una pausa normal ya no desactiva ese control de forma permanente. La ruta conserva `dspReady` durante pausas y publica `signalRecent=false`; la interfaz informa **Esperando audio** y mantiene los ajustes.
+
+Prueba manual pendiente en el Moto: iniciar primero **Probar 20 segundos** con la app oficial reproduciendo, aprobar el aviso personalmente y confirmar señal. Después activar el DSP con una autorización nueva, comparar WET y filtros, pausar/reanudar y pasar a segundo plano o bloquear la pantalla durante varios minutos. Verificar detención desde la notificación y restauración del original. La recepción previa de RVX no verifica la política de captura de Google: [captura de reproducción en Android](https://developer.android.com/media/platform/av-capture).
+
+La suite de instrumento incorpora un caso de entrada generada para el hilo en vivo, con salida AudioTrack y DSP JNI reales: cambios de parámetros, pausa, reanudación y detención con liberación. No utiliza el micrófono ni una proyección real. Estas pruebas no sustituyen la comprobación de YouTube Music en el teléfono.
+
 ## Selección de Spotify en Android (1.6.0)
 
 Spotify (`com.spotify.music`) ya pertenece a la lista de paquetes consultables y a la captura limitada por UID. Esta versión corrige la discrepancia entre el selector inferior y el acceso directo de Reverb Studio: ambos comparten la fuente, la guardan y dejan de priorizar RVX sobre una elección explícita. Añade **App de origen** directamente en Reverb Studio. No usa la API web de Spotify ni descarga canciones.
@@ -93,7 +105,7 @@ adb install -r build/app/outputs/apk/androidTest/debug/app-debug-androidTest.apk
 adb shell am instrument -w com.audiowav.audiowav.test/com.audiowav.audiowav.DspInstrumentation
 ```
 
-El resultado esperado incluye `All 4 device checks passed`. Los tiempos máximos por bloque miden tiempo de pared alrededor de la llamada DSP; pueden incluir pausas del planificador. El contador de interrupciones (`underruns`) corresponde a la salida probada. Estas medidas no equivalen a una prueba acústica, una medición completa de latencia ni una comparación con Fruity Reeverb 2.
+Desde 1.7.0, el resultado esperado incluye `All 5 device checks passed`: añade el hilo de DSP en vivo con entrada generada. Los tiempos máximos por bloque miden tiempo de pared alrededor de la llamada DSP; pueden incluir pausas del planificador. El contador de interrupciones (`underruns`) corresponde a la salida probada. Estas medidas no equivalen a una prueba acústica, una medición completa de latencia ni una comparación con Fruity Reeverb 2.
 
 ### Resultado de la versión 1.2.0 en el Moto g24 power
 

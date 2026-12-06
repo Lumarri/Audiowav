@@ -21,7 +21,9 @@ class CaptureProbePanel extends StatelessWidget {
     final processing = probe['mode'] == 'dsp';
     final message = processing && status == 'running'
         ? (audio.externalDspActive
-              ? (audio.externalDryControl
+              ? (probe['signalRecent'] == false
+                    ? 'DSP listo. Esperando audio de ${probe['label'] ?? 'la app elegida'}; los ajustes se conservan al reanudar.'
+                    : audio.externalDryControl
                     ? 'Reverb Studio en vivo: mezcla DRY/WET disponible.'
                     : 'Reverb Studio en vivo: retorno WET. No se confirmó el control del original.')
               : 'Conectando Reverb Studio. Mantén una canción reproduciéndose en la app elegida.')

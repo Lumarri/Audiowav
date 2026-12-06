@@ -53,6 +53,7 @@ class AudioService : Service() {
     private val detector = Executors.newSingleThreadScheduledExecutor()
     private var detectionError: String? = null
     private var settings = JSONObject()
+    @Volatile private var detectionEnabled = false
     private var title: String? = null
     private var error: String? = null
     private var ducked = false
@@ -116,7 +117,7 @@ class AudioService : Service() {
     private fun advancedDetection() = checkSelfPermission("android.permission.DUMP") == PackageManager.PERMISSION_GRANTED
 
     private fun detectPlayback() {
-        if (!advancedDetection()) return
+        if (!detectionEnabled || !advancedDetection()) return
         try {
             val process = ProcessBuilder("dumpsys", "-t", "2", "media.audio_flinger").redirectErrorStream(true).start()
             val dump = process.inputStream.bufferedReader().use { it.readText() }
@@ -161,6 +162,7 @@ class AudioService : Service() {
 
     fun configure() {
         settings = JSONObject(getSharedPreferences("studio", MODE_PRIVATE).getString("settings", "{}") ?: "{}")
+        detectionEnabled = settings.optBoolean("enabled", false)
         localRack?.apply(settings)
         externalRacks.forEach { (session, rack) -> applyExternal(session, rack) }
         applyPlayerSettings()
@@ -274,6 +276,7 @@ class AudioService : Service() {
         audioManager.abandonAudioFocusRequest(focusRequest)
     }
     override fun onDestroy() {
+        detectionEnabled = false
         instance = null
         detector.shutdownNow()
         mainHandler.removeCallbacksAndMessages(null)

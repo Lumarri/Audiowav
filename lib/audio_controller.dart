@@ -108,6 +108,7 @@ class AudioController extends ChangeNotifier {
     for (final id in [
       if (captureActive) captureProbe['target'],
       settings.captureTarget,
+      'com.google.android.apps.youtube.music',
       captureProbe['target'],
       'app.rvx.android.apps.youtube.music',
     ]) {

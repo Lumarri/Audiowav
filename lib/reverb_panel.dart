@@ -122,7 +122,7 @@ class ReverbPanel extends StatelessWidget {
                     ? 'DSP propio · Archivo local · ${((audio.state['localSampleRate'] as num? ?? 48000) / 1000).toStringAsFixed(1)} kHz'
                     : 'DSP propio · Sin archivo cargado')
               : audio.externalDspActive
-              ? 'DSP propio · ${audio.captureProbe['label']} · En vivo'
+              ? 'DSP propio · ${audio.captureProbe['label']} · ${audio.captureProbe['signalRecent'] == false ? 'Esperando audio' : 'En vivo'}'
               : audio.isDesktop
               ? 'DSP Windows · Selecciona una aplicación'
               : 'Motor Android · Audio de otras apps',
